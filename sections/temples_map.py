@@ -1,6 +1,7 @@
 """Mappa dei templi nubiani: pop-up "notte sul Nilo" (oro e turchese) e marker coordinati."""
 import base64
 import io
+import json
 import math
 import re
 from html import escape
@@ -99,6 +100,16 @@ POPUP_CSS = f"""
 .nt-cluster {{ width:42px; height:42px; border-radius:50%; box-sizing:border-box; background:#0e1117;
   border:3px solid {GOLD}; color:{SAND}; font:600 15px/36px Inter,sans-serif; text-align:center;
   box-shadow:0 3px 10px rgba(0,0,0,.3); }}
+.nt-panel {{ position:absolute; z-index:1100; top:10px; left:10px; width:320px; max-height:calc(100% - 20px);
+  display:none; flex-direction:column; background:#0e1117; border:1px solid {GOLD}; border-radius:18px;
+  overflow:hidden; box-shadow:0 14px 34px rgba(10,10,10,.35); cursor:auto; text-align:left; }}
+.nt-panel .nt-pop {{ max-height:none; min-height:0; }}
+.nt-close {{ position:absolute; z-index:5; top:8px; left:8px; width:30px; height:30px; border-radius:50%;
+  border:0; background:#0e1117; color:{SAND}; font-size:20px; line-height:30px; padding:0; cursor:pointer; }}
+.nt-pin.nt-now {{ background:#0e1117; color:#fff; }}
+.nt-km {{ position:absolute; transform:translate(-50%,-50%); white-space:nowrap; background:#fff; color:#0e1117;
+  border:1.5px solid #0e1117; border-radius:99px; padding:3px 10px; font:600 12px Inter,sans-serif; }}
+@media (max-width:640px) {{ .nt-panel {{ top:auto; bottom:8px; left:8px; right:8px; width:auto; max-height:58%; }} }}
 </style>
 """
 
@@ -245,6 +256,68 @@ def _popup_html(i, row, scenes):
 """
 
 
+# Clic su un tempio: scheda a lato, percorso tratteggiato fino al sito attuale e zoom su entrambi
+ROUTE_JS = """
+{% macro script(this, kwargs) %}
+(function () {
+  var map = {{ this._parent.get_name() }};
+  var temples = [{% for t in this.temples %}[{{ t[0] }}, {{ t[1] }}],{% endfor %}];
+  var layer = L.layerGroup().addTo(map);
+  var panel = L.DomUtil.create('div', 'nt-panel', map.getContainer());
+  var previousView = null;
+  L.DomEvent.disableClickPropagation(panel);
+  L.DomEvent.disableScrollPropagation(panel);
+
+  function pin(html, latlng, title) {
+    return L.marker(latlng, {zIndexOffset: 1000, title: title,
+      icon: L.divIcon({html: html, className: '', iconSize: [30, 30], iconAnchor: [15, 15]})});
+  }
+  function close() {
+    layer.clearLayers();
+    panel.style.display = 'none';
+    if (previousView) { map.setView(previousView.center, previousView.zoom); previousView = null; }
+  }
+  function select(marker, data) {
+    if (!previousView) { previousView = {center: map.getCenter(), zoom: map.getZoom()}; }
+    layer.clearLayers();
+    panel.innerHTML = '<button class="nt-close" type="button" aria-label="Close">&times;</button>' + data.card;
+    panel.style.display = 'flex';
+    panel.querySelector('.nt-close').onclick = close;
+
+    var from = marker.getLatLng(), to = L.latLng(data.today);
+    pin(marker.options.icon.options.html, from, data.name).addTo(layer);
+    if (data.distance) {
+      L.polyline([from, to], {color: '#0e1117', weight: 2.5, dashArray: '7 7'}).addTo(layer);
+      pin('<div class="nt-pin nt-now">&#9765;</div>', to, data.todayName)
+        .bindTooltip('Today: ' + data.todayName).addTo(layer);
+      var middle = map.unproject(map.project(from, 10).add(map.project(to, 10)).divideBy(2), 10);
+      L.marker(middle, {interactive: false, zIndexOffset: 1100,
+        icon: L.divIcon({html: '<div class="nt-km">' + data.distance + '</div>',
+                         className: '', iconSize: [0, 0]})}).addTo(layer);
+    }
+    // lascia libero lo spazio occupato dalla scheda (a sinistra, o in basso sul telefono)
+    var narrow = window.matchMedia('(max-width:640px)').matches;
+    var size = map.getSize();
+    map.fitBounds(L.latLngBounds([from, data.distance ? to : from]), {
+      paddingTopLeft: narrow ? [40, 40] : [390, 70],
+      paddingBottomRight: narrow ? [40, size.y * 0.6] : [90, 70],
+      maxZoom: data.distance ? 14 : 9
+    });
+  }
+  temples.forEach(function (t) { t[0].on('click', function () { select(t[0], t[1]); }); });
+  map.on('click', close);
+})();
+{% endmacro %}
+"""
+
+
+def _distance_label(km):
+    """Testo sulla linea: metri sotto il chilometro, altrimenti km. Vuoto se i due punti coincidono."""
+    if km < 0.05:
+        return ""
+    return f"{km * 1000:,.0f} m" if km < 1 else f"{km:,.0f} km"
+
+
 def _pin(period):
     """Marker tondo col colore del periodo (metà e metà per i templi a cavallo di due periodi)."""
     colors = [c for p, c in PERIODS.items() if p in period] or [GOLD]
@@ -285,15 +358,23 @@ def app():
         m.add_child(groups[period])
 
     scenes = _scene_count()
+    temples = []
     for i, (_, row) in enumerate(df.iterrows()):
         period = str(row["epoca"])
         group = next((g for p, g in groups.items() if period.startswith(p)), mcg)
-        folium.Marker(
+        marker = folium.Marker(
             [row["latitudine_antica"], row["longitudine_antica"]],
-            popup=folium.Popup(_popup_html(i, row, scenes), max_width=320),
             tooltip=str(row["nome"]),
             icon=_pin(period),
         ).add_to(group)
+        data = {
+            "name": str(row["nome"]),
+            "card": _popup_html(i, row, scenes),
+            "today": [float(row["latitudine_odierna"]), float(row["longitudine_odierna"])],
+            "todayName": str(row["localita_odierna"]),
+            "distance": _distance_label(_distance_km(row)),
+        }
+        temples.append((marker.get_name(), json.dumps(data).replace("</", "<\\/")))
 
     plugins.Fullscreen(
         position="topright",
@@ -304,13 +385,23 @@ def app():
 
     folium.LayerControl(collapsed=False).add_to(m)
 
+    # va aggiunto per ultimo, quando i marker esistono già
+    route = MacroElement()
+    route._template = Template(ROUTE_JS)
+    route.temples = temples
+    m.add_child(route)
+
     st.header("Map of the submerged Nubian temples")
     st.divider()
 
     st.write("""
-The map displays the **original location** of the Nubian temples that were relocated after the 
-construction of the Second Aswan Dam.
-             
+The map displays the **original location** of the Nubian temples that were relocated after the
+construction of the Aswan High Dam.
+
+Click on the icon of the temple you would like to explore: a second, black and white icon will appear
+on the map, showing **where the temple stands today**, together with the distance between the original
+site and the present one.
+
 See below the map for a few notes.
 """)
 
@@ -335,7 +426,10 @@ they group. Zoom in (or click a cluster) until you can see the single markers. T
 
 If you hover your mouse over a marker, a tooltip will show you the name of the temple.
 
-A pop-up appears by clicking the marker, with the original and the present location of the temple,
+Clicking a marker zooms the map to show the original site and, with a black marker, where the temple
+stands today; the dashed line between them shows the distance as the crow flies.
+
+A card opens at the side, with the original and the present location of the temple,
 the deities it was dedicated to and the kings who worked on it. Where an old photograph is available,
 you can switch between **Before** and **Today**.
              
