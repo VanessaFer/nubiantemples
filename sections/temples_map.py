@@ -110,6 +110,7 @@ POPUP_CSS = f"""
 .nt-km {{ position:absolute; transform:translate(-50%,-50%); white-space:nowrap; background:#fff; color:#0e1117;
   border:1.5px solid #0e1117; border-radius:99px; padding:3px 10px; font:600 12px Inter,sans-serif; }}
 @media (max-width:640px) {{ .nt-panel {{ top:auto; bottom:8px; left:8px; right:8px; width:auto; max-height:58%; }} }}
+.nt-all {{ display:block; border-bottom:1px solid #ddd; margin-bottom:4px; padding-bottom:4px; font-weight:600; }}
 </style>
 """
 
@@ -306,6 +307,32 @@ ROUTE_JS = """
   }
   temples.forEach(function (t) { t[0].on('click', function () { select(t[0], t[1]); }); });
   map.on('click', close);
+
+  // casella "Select all" in cima alla legenda: seleziona o deseleziona tutti i periodi
+  var list = map.getContainer().querySelector('.leaflet-control-layers-list');
+  if (list) {
+    var row = L.DomUtil.create('label', 'nt-all');
+    row.innerHTML = '<span><input type="checkbox" class="leaflet-control-layers-selector" checked>' +
+                    '<span> Select all</span></span>';
+    list.insertBefore(row, list.firstChild);
+    var all = row.querySelector('input');
+    var boxes = function () {
+      return Array.prototype.slice.call(list.querySelectorAll('.leaflet-control-layers-overlays input'));
+    };
+    var refresh = function () {
+      var on = boxes().filter(function (b) { return b.checked; }).length;
+      all.checked = on === boxes().length;
+      all.indeterminate = on > 0 && on < boxes().length;
+    };
+    all.addEventListener('click', function () {
+      var target = all.checked;
+      boxes().forEach(function (b) { if (b.checked !== target) { b.click(); } });
+      refresh();
+    });
+    list.addEventListener('change', function () { setTimeout(refresh, 0); });
+    list.addEventListener('click', function () { setTimeout(refresh, 0); });
+    map.on('overlayremove', close);
+  }
 })();
 {% endmacro %}
 """
@@ -412,7 +439,8 @@ See below the map for a few notes.
 On the top right of the map, you can find an icon that allows you to see the map in full screen.
 Beneath it, there is a legend that shows you the period of construction of the temples.
 If you would like to see the temples of a specific period, you can uncheck the boxes next to 
-the name of the period you are interested in.    
+the name of the period you are interested in.
+The **Select all** box ticks or unticks every period at once: untick it, then tick only the period you want.
 """)
 
     st.subheader("Clusters and Pop-ups")
