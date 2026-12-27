@@ -188,7 +188,6 @@ def app():
             df_scene.to_excel(writer, sheet_name="Scene", index=False)
             df_bibl.to_excel(writer, sheet_name="Bibliography", index=False)
             df_char.to_excel(writer, sheet_name="Characters", index=False)
-        writer.close()
 
         st.download_button(
                 label="Download table as Excel file",
@@ -344,7 +343,6 @@ def app():
             df_epithets.to_excel(writer, sheet_name="Epithets", index=False)
             df_accessory.to_excel(writer, sheet_name="Accessory", index=False)
             df_bibl_d.to_excel(writer, sheet_name="Bibliography", index=False)
-        writer.close()
 
         st.download_button(
                 label="Download table as Excel file",
@@ -486,7 +484,6 @@ def app():
          with pd.ExcelWriter(buffer, engine = 'xlsxwriter') as writer:
               df_room.to_excel(writer, sheet_name="Area", index=False)
               df_room.to_excel(writer, sheet_name="Area", index=False)
-         writer.close()
 
          st.download_button(
                 label="Download table as Excel file",

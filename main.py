@@ -29,13 +29,16 @@ class MultiApp:
     def run():
         style.apply()
         style.sidebar_brand()
+        pages = ["Home", "History", "Map", "Database", "Data Visualisation", "Bibliography", "Contacts"]
+        # permette di aprire una pagina da un link, es. ?page=Database (usato dai pop-up della mappa)
+        page = st.query_params.get("page")
         with st.sidebar:
             app = option_menu(
                 menu_title = "Menu",
-                options = ["Home", "History", "Map", "Database", "Data Visualisation", "Bibliography", "Contacts"],
+                options = pages,
                 icons = ["bi-house", "bi-hourglass-split", "bi-geo-alt", "bi-database", "bar-chart", "bi-book", "bi-envelope"],
                 menu_icon = "bi-list",
-                default_index = 0,
+                default_index = pages.index(page) if page in pages else 0,
                 styles = style.MENU_STYLES
             )
         
