@@ -40,13 +40,55 @@ PHOTOS = {
 STORIES = {
     "Temple of Kalabsha": "Saved from the water: dismantled into about 13,000 blocks and rebuilt near the "
                           "Aswan High Dam, with the support of West Germany.",
-    "Great Temple of Abu Simbel": "Cut into blocks in the 1960s and rebuilt on higher ground, above the new lake.",
-    "Small Temple of Abu Simbel": "Cut into blocks in the 1960s and rebuilt on higher ground, above the new lake.",
+    "Great Temple of Abu Simbel": "Cut into blocks in the 1960s and rebuilt about 65 m higher and 200 m further "
+                                  "inland: too close to the original site to tell apart on the map.",
+    "Small Temple of Abu Simbel": "Cut into blocks in the 1960s and rebuilt about 65 m higher and 200 m further "
+                                  "inland: too close to the original site to tell apart on the map.",
+    "Temple of Amada": "The front hall was taken apart and the rest was moved in one piece on rails, "
+                       "about 2.5 km away and some 65 m higher. The original position on the map is estimated.",
+    "Temple of Gerf Hussein": "Built for Ramesses II by Setau, Viceroy of Kush. The free-standing parts were moved "
+                              "to New Kalabsha; most of the rock-cut temple now lies under water.",
     "Temple of Debod": "Donated by Egypt to Spain, it now stands in Madrid.",
     "Temple of Dendur": "Donated by Egypt to the United States, it is now in New York.",
     "Temple of Taffeh": "Donated by Egypt to the Netherlands, it is now in Leiden.",
     "Temple of Ellesyia": "Donated by Egypt to Italy, it is now in the Museo Egizio in Turin.",
 }
+
+# Correzioni mostrate solo nei pop-up (i dati nel database restano invariati)
+LABELS = {"Merur": "Merur (Mandulis)"}
+DEITIES = {
+    "Temple of Gerf Hussein": [
+        ("Ptah", "https://en.wikipedia.org/wiki/Ptah"),
+        ("Ptah-Tatenen", "https://en.wikipedia.org/wiki/Tatenen"),
+        ("Hathor", "https://en.wikipedia.org/wiki/Hathor"),
+        ("Ramesses II", "https://en.wikipedia.org/wiki/Ramesses_II"),
+    ],
+}
+KINGS = {
+    "Temple of Gerf Hussein": [("Ramesses II", "https://en.wikipedia.org/wiki/Ramesses_II")],
+}
+
+# Siti originari stimati, usati solo sulla mappa al posto di quelli nel database.
+# Amada: circa 2,5 km dalla posizione attuale, verso ovest perché lì c'è il lago Nasser (direzione stimata)
+ORIGINAL_SITES = {"Temple of Amada": (22.73115, 32.23826)}
+
+# Fonti mostrate in fondo alla scheda. Per aggiungerne: "Nome del tempio": [("Titolo", "link"), ...]
+# (il nome deve essere identico a quello nel database; per un libro senza link scrivere None)
+_UNESCO = ("UNESCO, chronology of the Nubian campaign", "https://whc.unesco.org/document/6878")
+SOURCES = {
+    "Great Temple of Abu Simbel": [_UNESCO],
+    "Small Temple of Abu Simbel": [_UNESCO],
+    "Temple of Amada": [("Egyptian Ministry of Tourism and Antiquities, Amada Temple",
+                         "https://egymonuments.gov.eg/en/monuments/amada-temple")],
+    "Temple of Gerf Hussein": [
+        ("Wikipedia, Temple of Gerf Hussein", "https://en.wikipedia.org/wiki/Temple_of_Gerf_Hussein"),
+        ("M. Ullmann, Tradition and innovation at Gerf Hussein (2017)",
+         "https://archiv.ub.uni-heidelberg.de/propylaeumdok/6233/1/Ullmann_TraditionAndInnovation_2017.pdf"),
+    ],
+}
+
+# Crediti delle foto, mostrati sotto l'immagine: "Nome del tempio": "Photo: autore, anno, archivio"
+CREDITS = {}
 
 POPUP_CSS = f"""
 <style>
@@ -107,10 +149,15 @@ POPUP_CSS = f"""
 .nt-close {{ position:absolute; z-index:5; top:8px; left:8px; width:30px; height:30px; border-radius:50%;
   border:0; background:#0e1117; color:{SAND}; font-size:20px; line-height:30px; padding:0; cursor:pointer; }}
 .nt-pin.nt-now {{ background:#0e1117; color:#fff; }}
-.nt-km {{ position:absolute; transform:translate(-50%,-50%); white-space:nowrap; background:#fff; color:#0e1117;
+.nt-km {{ position:absolute; transform:translate(-50%,-160%); white-space:nowrap; background:#fff; color:#0e1117;
   border:1.5px solid #0e1117; border-radius:99px; padding:3px 10px; font:600 12px Inter,sans-serif; }}
 @media (max-width:640px) {{ .nt-panel {{ top:auto; bottom:8px; left:8px; right:8px; width:auto; max-height:58%; }} }}
 .nt-all {{ display:block; border-bottom:1px solid #ddd; margin-bottom:4px; padding-bottom:4px; font-weight:600; }}
+.nt-credit {{ padding:4px 18px 0; font-size:10px; color:#bdb6a2; text-align:right; }}
+.nt-sources {{ margin-top:12px; font-size:11px; color:#bdb6a2; }}
+.nt-sources summary {{ cursor:pointer; text-transform:uppercase; letter-spacing:.08em; }}
+.nt-sources ul {{ margin:6px 0 0; padding-left:16px; }}
+.leaflet-container .nt-sources a {{ color:#8fd7d7; }}
 </style>
 """
 
@@ -188,8 +235,9 @@ def _app_url():
 
 def _popup_html(i, row, scenes):
     name = str(row["nome"])
-    deities = _values(row, "divinita", 4)
-    kings = _values(row, "faraone", 7)
+    estimated = name in ORIGINAL_SITES
+    deities = DEITIES.get(name) or [(LABELS.get(n, n), link) for n, link in _values(row, "divinita", 4)]
+    kings = KINGS.get(name) or _values(row, "faraone", 7)
     kalabsha = name == "Temple of Kalabsha"
 
     today, before = PHOTOS.get(name, (f"{_slug(name)}.jpg", f"{_slug(name)}_before.jpg"))
@@ -208,6 +256,8 @@ def _popup_html(i, row, scenes):
 
     distance = _distance_km(row)
     moved = f"{distance:,.0f} km" if distance >= 1 else None
+    if estimated:
+        moved = f"~{distance:.1f} km"
     story = STORIES.get(name) or (
         f"Moved from {row['localita_antica']} to {row['localita_odierna']} to save it from the water.")
 
@@ -233,10 +283,19 @@ def _popup_html(i, row, scenes):
                    f'rel="noopener">Explore the scenes</a><a class="nt-alt" href="{GAUTHIER_URL}" '
                    f'target="_blank" rel="noopener">Gauthier</a></div>')
 
+    credit = f'<div class="nt-credit">{escape(CREDITS[name])}</div>' if today and name in CREDITS else ""
+    sources = "".join(
+        f'<li><a href="{escape(link)}" target="_blank" rel="noopener">{escape(title)}</a></li>' if link
+        else f"<li>{escape(title)}</li>"
+        for title, link in SOURCES.get(name, []))
+    if sources:
+        sources = f'<details class="nt-sources"><summary>Sources</summary><ul>{sources}</ul></details>'
+
     return f"""
 <div class="nt-pop">
   {switch}
   <div class="{media_class}">{inner}</div>
+  {credit}
   <div class="nt-body">
     <h4>{escape(name)}</h4>
     <div class="nt-sub">{escape(subtitle)}</div>
@@ -252,6 +311,7 @@ def _popup_html(i, row, scenes):
       <div><span class="nt-label">{"King" if len(kings) == 1 else "Kings"}</span><div class="nt-chips">{_chips(kings)}</div></div>
     </div>
     {actions}
+    {sources}
   </div>
 </div>
 """
@@ -302,7 +362,7 @@ ROUTE_JS = """
     map.fitBounds(L.latLngBounds([from, data.distance ? to : from]), {
       paddingTopLeft: narrow ? [40, 40] : [390, 70],
       paddingBottomRight: narrow ? [40, size.y * 0.6] : [90, 70],
-      maxZoom: data.distance ? 14 : 9
+      maxZoom: data.distance ? 15 : 9
     });
   }
   temples.forEach(function (t) { t[0].on('click', function () { select(t[0], t[1]); }); });
@@ -387,6 +447,10 @@ def app():
     scenes = _scene_count()
     temples = []
     for i, (_, row) in enumerate(df.iterrows()):
+        original = ORIGINAL_SITES.get(str(row["nome"]))
+        if original:
+            row = row.copy()
+            row["latitudine_antica"], row["longitudine_antica"] = original
         period = str(row["epoca"])
         group = next((g for p, g in groups.items() if period.startswith(p)), mcg)
         marker = folium.Marker(
@@ -399,7 +463,7 @@ def app():
             "card": _popup_html(i, row, scenes),
             "today": [float(row["latitudine_odierna"]), float(row["longitudine_odierna"])],
             "todayName": str(row["localita_odierna"]),
-            "distance": _distance_label(_distance_km(row)),
+            "distance": "about 2.5 km" if original else _distance_label(_distance_km(row)),
         }
         temples.append((marker.get_name(), json.dumps(data).replace("</", "<\\/")))
 
@@ -428,6 +492,9 @@ construction of the Aswan High Dam.
 Click on the icon of the temple you would like to explore: a second, black and white icon will appear
 on the map, showing **where the temple stands today**, together with the distance between the original
 site and the present one.
+The temples of Abu Simbel were moved so little that the two places would overlap: they were rebuilt about 65 m
+higher and 200 m inland, so no second icon appears and the details are in its card. The original
+position of Amada, now under Lake Nasser, is an estimate.
 
 See below the map for a few notes.
 """)
